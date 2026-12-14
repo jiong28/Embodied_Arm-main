@@ -39,7 +39,7 @@ class MainWindow(QMainWindow):
         self.camera_panel.set_claw_controller(self.motor_panel.claw_control.claw)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.motor_panel, "⚙ 机械臂控制")
+        self.tabs.addTab(self.motor_panel, "⚙  机械臂控制")
         self.tabs.addTab(self.camera_panel, "\U0001f4f7  视觉抓取 + 具身智能")
         self.tabs.setStyleSheet("""
             QTabWidget::pane { border: 1px solid #d1d5db; border-radius: 4px; }
@@ -69,7 +69,7 @@ class MainWindow(QMainWindow):
         separator2.setFrameShape(QFrame.HLine)
         separator2.setFrameShadow(QFrame.Sunken)
         main_layout.addWidget(separator2)
-        #操作日志
+
         self.log_widget = LogWidget()
         main_layout.addWidget(self.log_widget, stretch=0)
 

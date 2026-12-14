@@ -26,10 +26,6 @@ _BOX_COLORS = [
     QColor(0, 188, 212),
 ]
 
-# 拍照位姿态已改为示教式（见 motor_manager.record_photo_position / go_to_photo_position）：
-# 手动摆好姿态后点「记录拍照位」，全部关节角保存到 config/photo_position.json；
-# 未记录时回退为「全 0 + j5_deg」。
-
 
 class ClickableLabel(QLabel):
     """支持鼠标点击的 QLabel，点击只记录坐标不触发运动"""
@@ -65,7 +61,6 @@ class ClickableLabel(QLabel):
             self.update()
             self.clicked.emit(event.x(), event.y())
 
-# important Qt的事件回调，首次显示、被遮挡后露出、缩放窗口、更新时会回调
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
@@ -158,9 +153,11 @@ class _CompoundSequenceWorker(QThread):
 
             # ② 回到拍照位置（安全高度）
             self.progress.emit("② 回到拍照位置...")
-            _tg = self._mm.go_to_photo_position(speed=self._speed)
+            self._mm.go_to_custom_zero_sequential(
+                speed=self._speed, last_joint=5, extra_offsets={5: 90.0}
+            )
             # 等待到位
-            self._wait_joint5((_tg or {}).get(5, 0.0), timeout=20)
+            self._wait_joint5(90.0, timeout=20)
 
             # ③ 移动到放回位置
             x, y, z = self._target
@@ -187,8 +184,10 @@ class _CompoundSequenceWorker(QThread):
 
             # ⑤ 回到拍照位置
             self.progress.emit("⑤ 回到拍照位置...")
-            _tg = self._mm.go_to_photo_position(speed=self._speed)
-            self._wait_joint5((_tg or {}).get(5, 0.0), timeout=20)
+            self._mm.go_to_custom_zero_sequential(
+                speed=self._speed, last_joint=5, extra_offsets={5: 90.0}
+            )
+            self._wait_joint5(90.0, timeout=20)
 
             self.finished.emit("已完成：抓取 → 放回原位")
 
@@ -252,11 +251,6 @@ class _PickPlaceWorker(QThread):
                 deceleration=self._speed,
             )
 
-            # ⓪ 抓取前先张开夹爪（避免沿用上一次的闭合状态导致抓空）
-            if self._claw and self._claw.is_connected:
-                self._claw.set_angle(90)
-                time.sleep(0.8)
-
             # ① 抓取目标物体
             self.progress.emit(f"① 抓取 {target_name}...")
             tx1, ty1, tx2, ty2 = self._target["bbox"]
@@ -275,7 +269,7 @@ class _PickPlaceWorker(QThread):
 
             # ③ 回到拍照位置
             self.progress.emit("③ 回到拍照位置...")
-            self._mm.go_to_photo_position(speed=self._speed)
+            self._mm.go_to_custom_zero_sequential(speed=self._speed, last_joint=5, extra_offsets={5: 90.0})
             time.sleep(5.0)
 
             # ④ 移动到容器上方（高于容器 150mm）
@@ -317,7 +311,7 @@ class _PickPlaceWorker(QThread):
 
             # ⑥ 回到拍照位置
             self.progress.emit("⑥ 回到拍照位置...")
-            self._mm.go_to_photo_position(speed=self._speed)
+            self._mm.go_to_custom_zero_sequential(speed=self._speed, last_joint=5, extra_offsets={5: 90.0})
             time.sleep(5.0)
 
             self.finished.emit(f"已完成：{target_name} 放入 {container_name}")
@@ -560,7 +554,7 @@ class CameraPanel(QWidget):
         self._instruction_worker = None
         self._voice_manager = None
         self._voice_active = False
-        self._auto_grasp_enabled = True  # 默认开启：抓取到位后自动闭合夹爪（曾两次因默认关导致抓而不夹）
+        self._auto_grasp_enabled = False
         self._adaptive_enabled = False
         self._current_grasp_box: dict | None = None  # 当前抓取目标的检测框信息
         self._detect_then_grasp_worker = None
@@ -577,9 +571,6 @@ class CameraPanel(QWidget):
 
     def set_claw_controller(self, claw):
         self._claw = claw
-        # 同步给视觉管理器：抓取前自动张开夹爪
-        if self._vision_manager is not None:
-            self._vision_manager.set_claw(claw)
 
     def _get_speed(self) -> int:
         """获取当前速度设置"""
@@ -614,19 +605,12 @@ class CameraPanel(QWidget):
         toolbar.addWidget(self.btn_disconnect)
 
         self.btn_photo_pos = QPushButton("拍照位置")
-        self.btn_photo_pos.setStyleSheet(            "QPushButton { background-color: #8b5cf6; color: white; font-weight: bold; padding: 6px 16px; border-radius: 4px; }"
+        self.btn_photo_pos.setStyleSheet(
+            "QPushButton { background-color: #8b5cf6; color: white; font-weight: bold; padding: 6px 16px; border-radius: 4px; }"
             "QPushButton:hover { background-color: #7c3aed; }"
         )
         self.btn_photo_pos.clicked.connect(self._on_photo_position)
         toolbar.addWidget(self.btn_photo_pos)
-
-        self.btn_record_photo = QPushButton("记录拍照位")
-        self.btn_record_photo.setToolTip(
-            "手动把机械臂摆到理想的拍照姿态（相机朝向桌面），\n"
-            "点此记录。之后\"拍照位置\"按钮与抓取回位都会走到该姿态。"
-        )
-        self.btn_record_photo.clicked.connect(self._on_record_photo_position)
-        toolbar.addWidget(self.btn_record_photo)
 
         toolbar.addWidget(QLabel("速度:"))
         self.speed_spin = QSpinBox()
@@ -654,10 +638,10 @@ class CameraPanel(QWidget):
         self.chk_adaptive.stateChanged.connect(self._on_adaptive_changed)
         toolbar.addWidget(self.chk_adaptive)
 
-        self.btn_auto_grasp = QPushButton("自动抓取: 开")
+        self.btn_auto_grasp = QPushButton("自动抓取: 关")
         self.btn_auto_grasp.setStyleSheet(
-            "QPushButton { background-color: #22c55e; color: white; font-weight: bold; padding: 6px 12px; border-radius: 4px; }"
-            "QPushButton:hover { background-color: #16a34a; }"
+            "QPushButton { background-color: #6b7280; color: white; font-weight: bold; padding: 6px 12px; border-radius: 4px; }"
+            "QPushButton:hover { background-color: #4b5563; }"
         )
         self.btn_auto_grasp.setToolTip("开启后：抓取到位 → 自动闭合夹爪 → 回到拍照位置")
         self.btn_auto_grasp.clicked.connect(self._on_toggle_auto_grasp)
@@ -965,7 +949,7 @@ class CameraPanel(QWidget):
         self.log_message.emit("info", f"已选择像素: ({u:.0f}, {v:.0f})")
 
     # ---- 获取位置 ----
-#important
+
     def _on_get_position(self):
         if self._click_pixel is None:
             QMessageBox.warning(self, "提示", "请先在画面上点击目标位置")
@@ -1036,14 +1020,6 @@ class CameraPanel(QWidget):
         self.btn_grasp.setText("执行抓取")
         self._reopen_camera()
         if ok:
-            # SDK 侧发生了"夹回到可达半径"等自动修正时，把提示带到界面日志
-            try:
-                sdk = getattr(self._vision_manager, "_vision_sdk", None) if self._vision_manager else None
-                warn = getattr(sdk, "last_warning", None) if sdk is not None else None
-                if warn:
-                    self.log_message.emit("warn", f"⚠️ {warn}")
-            except Exception:
-                pass
             if self._auto_grasp_enabled and self._claw and self._claw.is_connected:
                 # 自动抓取模式：闭合夹爪 → 回拍照位置 → 完成后恢复语音
                 angle = self._get_effective_angle()
@@ -1052,23 +1028,18 @@ class CameraPanel(QWidget):
                 self.log_message.emit("info", f"自动闭合夹爪: {angle}°")
                 QTimer.singleShot(1500, self._auto_return_photo)
             else:
-                # 手动抓取模式：抓取后同样自动回拍照位。
-                # 原因：像素→世界换算依赖拍照位姿，若停在桌面低位，
-                # 下一次点击抓取会把目标投影到桌面以下（如 z=-614mm）而必然失败。
-                self.log_message.emit("info", "抓取完成（仅6关节运动，夹爪不动），自动回到拍照位置...")
-                self._auto_return_photo()
+                self.log_message.emit("info", "抓取完成（仅6关节运动，夹爪不动）")
+                self._speak_if_voice("好的，抓取完成")
         else:
-            reason = None
-            if self._vision_manager is not None:
-                reason = getattr(self._vision_manager, "last_error", None)
-            msg = f"抓取失败: {reason}" if reason else "抓取失败"
-            self.log_message.emit("error", msg)
+            self.log_message.emit("error", "抓取失败")
             self._speak_if_voice("抓取失败")
 
     def _auto_return_photo(self):
         """自动回到拍照位置（夹爪不松开），完成后恢复语音监听"""
         if self._motor_manager and self._motor_manager.is_connected:
-            self._motor_manager.go_to_photo_position(speed=self._get_speed())
+            self._motor_manager.go_to_custom_zero_sequential(
+                speed=self._get_speed(), last_joint=5, extra_offsets={5: 90.0}
+            )
             self.log_message.emit("info", "自动回到拍照位置")
             # 等待回到拍照位置后，通知语音会话恢复监听
             QTimer.singleShot(5000, lambda: self._speak_if_voice("好的，已完成"))
@@ -1253,25 +1224,15 @@ class CameraPanel(QWidget):
         return 65.0
 
     def _save_claw_close_angle(self, angle: float):
-        """保存夹爪闭合角度到配置文件（读-改-写，保留 servo_invert 等其他字段）"""
+        """保存夹爪闭合角度到配置文件"""
         try:
             config_path = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                 "config", "claw_config.json",
             )
             os.makedirs(os.path.dirname(config_path), exist_ok=True)
-            data = {}
-            if os.path.exists(config_path):
-                try:
-                    with open(config_path, "r", encoding="utf-8") as f:
-                        loaded = json.load(f)
-                    if isinstance(loaded, dict):
-                        data = loaded
-                except Exception:
-                    data = {}
-            data["close_angle"] = float(angle)
-            with open(config_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False)
+            with open(config_path, "w") as f:
+                json.dump({"close_angle": angle}, f)
         except Exception:
             pass
 
@@ -1375,32 +1336,12 @@ class CameraPanel(QWidget):
             self.log_message.emit("error", "电机未连接，无法移动到拍照位置")
             return
         try:
-            # 示教式拍照位：优先走"记录拍照位"保存的姿态；未记录时回退为
-            # 「其他关节 0° + 关节5 = j5_deg」（config/photo_position.json）。
-            targets = self._motor_manager.go_to_photo_position(speed=self._get_speed())
-            if targets is not None:
-                if self._motor_manager.has_photo_position():
-                    self.log_message.emit("info", f"运动到拍照位置(示教): {targets}")
-                else:
-                    self.log_message.emit("info", "运动到拍照位置(默认): 其他关节归零，关节5 → j5_deg")
+            self._motor_manager.go_to_custom_zero_sequential(
+                speed=self._get_speed(), last_joint=5, extra_offsets={5: 90.0}
+            )
+            self.log_message.emit("info", "运动到拍照位置: 先动其他关节，最后动关节5")
         except Exception as e:
             self.log_message.emit("error", f"运动到拍照位置失败: {e}")
-
-    def _on_record_photo_position(self):
-        """示教：把当前姿态记录为拍照位"""
-        if not self._motor_manager or not self._motor_manager.is_connected:
-            self.log_message.emit("error", "电机未连接，无法记录拍照位")
-            return
-        try:
-            joints = self._motor_manager.record_photo_position()
-            self.log_message.emit("info", f"拍照位已记录: {joints}")
-            QMessageBox.information(
-                self, "拍照位已记录",
-                "已把当前姿态记录为拍照位置。\n"
-                "之后\"拍照位置\"按钮与抓取流程回位都会走到此姿态。",
-            )
-        except Exception as e:
-            self.log_message.emit("error", f"记录拍照位失败: {e}")
 
     # ---- 自然语言指令 ----
 
@@ -1522,7 +1463,7 @@ class CameraPanel(QWidget):
                             self._mm.go_to_custom_zero_sequential(speed=self._speed, last_joint=5)
                             time.sleep(6)
                         elif action == "go_photo":
-                            self._mm.go_to_photo_position(speed=self._speed)
+                            self._mm.go_to_custom_zero_sequential(speed=self._speed, last_joint=5, extra_offsets={5: 90.0})
                             time.sleep(6)
                         elif action in ("nod", "shake"):
                             presets = self._load_presets_static()
@@ -1631,7 +1572,9 @@ class CameraPanel(QWidget):
                 self._finish_preset("好的，已回到零点位置")
 
             elif action == "go_photo":
-                self._motor_manager.go_to_photo_position(speed=self._get_speed())
+                self._motor_manager.go_to_custom_zero_sequential(
+                    speed=self._get_speed(), last_joint=5, extra_offsets={5: 90.0}
+                )
                 self.log_message.emit("info", "已回到拍照位置")
                 self._finish_preset("好的，已回到拍照位置")
 
@@ -1832,7 +1775,9 @@ class CameraPanel(QWidget):
         """放回后回到拍照位置"""
         self._reopen_camera()  # 恢复摄像头画面
         if self._motor_manager and self._motor_manager.is_connected:
-            self._motor_manager.go_to_photo_position(speed=self._get_speed())
+            self._motor_manager.go_to_custom_zero_sequential(
+                speed=self._get_speed(), last_joint=5, extra_offsets={5: 90.0}
+            )
         self._last_grasp_position = None
         self._reset_instruction_ui()
         self.log_message.emit("info", "已放回原位")
@@ -2150,7 +2095,9 @@ class CameraPanel(QWidget):
         """连续指令完成"""
         self._reopen_camera()  # 恢复摄像头
         if self._motor_manager and self._motor_manager.is_connected:
-            self._motor_manager.go_to_photo_position(speed=self._get_speed())
+            self._motor_manager.go_to_custom_zero_sequential(
+                speed=self._get_speed(), last_joint=5, extra_offsets={5: 90.0}
+            )
         self._last_grasp_position = None
         self._reset_instruction_ui()
         self.log_message.emit("info", msg)
@@ -2232,18 +2179,10 @@ class CameraPanel(QWidget):
             worker.error.connect(self._on_grasp_error)
             worker.start()
         else:
-            # 没有匹配到目标。若指令指定了颜色等特征，乱抓第一个物体大概率抓错，改为中止
-            import re as _re
-            _specified = bool(_re.search(r'红|蓝|绿|黄|白|黑|紫|橙|粉', target_text))
-            names = "、".join(b["name"] for b in boxes)
-            if _specified:
-                self.log_message.emit("error", f"未找到'{target_text}'（当前可见: {names}），已取消抓取")
-                self._speak_if_voice("没有找到指定的物品")
-                self._reset_instruction_ui()
-            else:
-                self.log_message.emit("info", f"未精确匹配'{target_text}'，抓取第一个物体")
-                self._display_detection_boxes(boxes)
-                self._auto_grasp_first(boxes)
+            # 没有精确匹配，抓取第一个物体
+            self.log_message.emit("info", f"未精确匹配'{target_text}'，抓取第一个物体")
+            self._display_detection_boxes(boxes)
+            self._auto_grasp_first(boxes)
 
     def _execute_vision_instruction(self, instruction: str):
         """执行视觉问答指令：LLM 描述 + 检测标框"""
@@ -2393,12 +2332,7 @@ class CameraPanel(QWidget):
         return None
 
     def _find_box_by_name(self, boxes: list, name: str) -> Optional[dict]:
-        """在检测结果中按名称模糊匹配（忽略标点 + 颜色词 + 二字组相似度）
-
-        例：指令"红色物品" 应匹配检测名"红色立方体"。
-        旧逻辑把连续汉字当整词导致永远匹配不上，已改为四级匹配：
-        ①子串 ②颜色词 ③整词交集 ④二字组(bigram)相似度
-        """
+        """在检测结果中按名称模糊匹配（忽略标点）"""
         import re
         if not name:
             return None
@@ -2408,44 +2342,18 @@ class CameraPanel(QWidget):
         if not name_clean:
             return None
 
-        # ① 精确匹配（含子串）
+        # 精确匹配（含子串）
         for box in boxes:
             box_clean = clean(box["name"])
             if name_clean in box_clean or box_clean in name_clean:
                 return box
 
-        # ② 颜色词匹配："红色物品" → 含"红"的检测框
-        colors = ["红色", "蓝色", "绿色", "黄色", "白色", "黑色",
-                  "紫色", "橙色", "粉色", "红", "蓝", "绿", "黄", "白", "黑", "紫", "橙", "粉"]
-        q_colors = {c for c in colors if c in name_clean}
-        if q_colors:
-            for box in boxes:
-                box_clean = clean(box["name"])
-                if any(c in box_clean for c in q_colors):
-                    return box
-
-        # ③ 关键词匹配（整词）
+        # 关键词匹配
         for box in boxes:
             box_words = set(re.findall(r'[一-鿿]+|[a-zA-Z]+', clean(box["name"])))
             query_words = set(re.findall(r'[一-鿿]+|[a-zA-Z]+', name_clean))
             if box_words & query_words:
                 return box
-
-        # ④ 二字组（bigram）相似匹配："红色物品"∩"红色立方体" → {"红色"}
-        def bigrams(s: str) -> set:
-            s = clean(s)
-            return {s[i:i + 2] for i in range(len(s) - 1)} if len(s) > 1 else {s}
-        qb = bigrams(name_clean)
-        best_box, best_score = None, 0.0
-        for box in boxes:
-            bb = bigrams(box["name"])
-            inter = qb & bb
-            if inter:
-                score = len(inter) / max(1, min(len(qb), len(bb)))
-                if score > best_score:
-                    best_score, best_box = score, box
-        if best_box and best_score >= 0.25:
-            return best_box
 
         return None
 
@@ -2626,10 +2534,7 @@ class CameraPanel(QWidget):
         self.log_message.emit("error", f"语音错误: {msg}")
 
     # ---- 坐标映射 ----
-    #important  在预览窗口上点的那个位置，对应相机原始画面里的哪个像素
-    #三层坐标：label:Qt 界面控件的大小，鼠标点击时 event.x()/y() 给的是这个
-    #           pixmap:显示用的额缩放图，且居中放在label里-四周可能有留白
-    #           frame：相机原始帧（self._frame的numpy数组），标定参数对应的坐标系
+
     def _label_to_frame_coords(self, label_x, label_y):
         if self._frame is None:
             return None, None

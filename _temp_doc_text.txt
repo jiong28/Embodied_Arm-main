@@ -1,0 +1,162 @@
+第二十一届中国研究生电子设计竞赛
+技术论文
+面向康养辅助的多模态具身智能机器人系统研究
+Research on System of Multimodal Embodied AI Robot for Healthcare Assistance
+参赛单位：上海第二工业大学
+队伍名称：六维智臂灵控
+指导老师：郑健
+参赛队员：叶鹏 唐添翼
+完成时间：2026年6月19日
+摘要
+针对人口老龄化背景下，传统助老设备交互僵化、依赖离线编程及跨总线通信易死锁等工程痛点，本文设计并实现了“六维灵控智臂——面向康养辅助的多模态具身智能机器人手眼协同控制系统”。作品旨在通过多模态技术融合，为老年群体提供一款具备自然语言交互、自主任务规划与高度物理安全的低成本普惠化协作机器人。
+在系统设计上，本作品打破传统机械臂“被动执行”的局限，构建了基于“大脑-神经-骨骼”的分布式异构控制架构。决策层深度集成大语言模型（LLM）与思维链（CoT）推理，将老人模糊的口语化指令自动拆解为结构化动作原语。调度层基于 PyQt5 研发多通道异步中间件，打通双目相机的高精度 Eye-to-Hand 毫米级三维空间映射。执行层则提出“集中决策、边缘执行”方案：上位机依托高速 CAN 总线，同步驱动六自由度闭环步进机械臂；同时将高频、高风险的力控抓取权限，下放至采用独立串口通信的 ESP32-C3 边缘微控制器节点。
+本作品的核心创新点为：1）“零编程”具身智能交互：融合大模型推理与三维视觉感知，实现了从意图提取到逆向运动学寻优的全链条动态自规划。2）攻克跨总线协同死锁：针对高频并发极易引发的系统假死问题，在底层重构硬件级串口中断与环形缓冲区（Ring Buffer）异步接收机制，辅以上位机互斥锁，显著降低底层数据帧冲突概率。3）构建多重安全防护机制：结合 D-H 运动学边界软限位与末端总线电流闭环的自适应力控，有效杜绝了刚性碰撞对人体或物资的伤害。
+实验表明，系统开放域意图识别成功率达 97.0%，端到端平均响应时延仅 3.45s。在视觉引导下，空间绝对定位误差小于 3mm，综合抓取成功率达 90.67%，且高频破坏性并发指令下的底层通信死锁率基本降为0%。本作品兼顾了康养环境下的交互智能与本质安全，具有一定产业化应用潜力。
+关键词：康养辅助；具身智能；分布式异构控制；大语言模型；手眼协同
+Abstract
+Addressing engineering challenges such as rigid interaction, reliance on offline programming, and deadlock-prone cross-bus communication in traditional elderly-assistance devices under the context of population aging, this paper presents the design and implementation of "Six-Dimensional Agile Control Smart Arm—a Multimodal Embodied Intelligent Robot Hand-Eye Collaborative Control System for Health and Wellness Assistance." The system aims to provide an affordable, accessible collaborative robot for seniors featuring natural language interaction, autonomous task planning, and high physical safety through the integration of multimodal technologies.
+In system design, this work breaks the limitation of conventional robotic arms being merely "passive executors" by establishing a distributed heterogeneous control architecture based on the "brain–nervous system–skeleton" paradigm. At the decision-making level, it deeply integrates large language models (LLMs) and chain-of-thought (CoT) reasoning to automatically decompose ambiguous, spoken instructions from elders into structured action primitives. At the scheduling level, a multi-channel asynchronous middleware developed with PyQt5 enables high-precision millimeter-level 3D space mapping between stereo depth cameras and the end effector via eye-to-hand calibration. At the execution level, a "centralized decision-making, edge execution" approach is proposed: the host computer synchronously drives a six-degree-of-freedom closed-loop stepper arm via high-speed CAN bus, while delegating high-frequency, high-risk force-controlled grasping operations to an ESP32-C3 edge microcontroller node communicating via independent serial ports.
+The core innovations of this work include: 1) "zero-programming" embodied intelligent interaction—integrating large model reasoning with 3D visual perception to achieve dynamic self-planning across the entire pipeline from intent extraction to inverse kinematics optimization; 2) resolving cross-bus collaboration deadlocks—by reconstructing hardware-level serial port interrupts and asynchronous ring buffer reception mechanisms at the low level, complemented by mutex locks on the host machine, significantly reducing data frame collision probabilities during high-concurrency scenarios; and 3) establishing multiple safety protection mechanisms—combining D-H kinematic soft limits and adaptive force control via current-loop feedback from the end-effector bus, effectively preventing damage from rigid collisions to humans or objects.
+Experiments show that the system achieves a 97.0% success rate in open-domain intent recognition, with an average end-to-end response latency of only 3.45 seconds. Under visual guidance, spatial absolute positioning error remains below 3 mm, achieving an overall grasping success rate of 90.67%. Moreover, the communication deadlock rate at the lower level drops nearly to 0% under high-frequency destructive concurrent commands. This system successfully balances interactive intelligence and intrinsic safety in healthcare environments, demonstrating strong potential for industrial application.
+Keywords：Healthcare Assistance; Embodied AI; Distributed Heterogeneous Control; Large Language Model; Hand-Eye Coordination
+面向康养辅助的多模态具身智能机器人手眼协同控制系统研究
+作品难点与创新
+作品研发难点
+在面向康养辅助场景研发“六维灵控智臂”系统时[1]，由于硬件构成包含六自由度机械臂、外部双目相机及末端执行器（抓夹），团队在跨总线分布式架构集成与人机安全交互方面攻克了以下技术挑战：
+单臂与外部相机的高精度手眼标定：由于双目相机作为“外部观察者”独立于机械臂安装，如何精确解算出相机坐标系与机械臂基座坐标系之间的空间转换矩阵（即“手眼关系”），是保障抓夹能够精准定位并抓取毫米级药瓶或细碎生活用品的关键技术难点。
+开放域模糊语义下的任务自规划与动作编排：康养场景下的老人指令（如“我有点渴”）多为非标准、口语化的模糊语义。系统难点在于如何利用大语言模型（LLM）作为决策大脑准确提取意图，并将其自主拆解为涉及视觉检索、坐标变换、轨迹生成与末端夹爪控制的离散动作原语序列，实现从“理解模糊意图”到“物理实体执行”的跨模态自规划。
+异构硬件链路的实时同步与通信鲁棒性：系统控制流分为“PC-CAN总线-关节电机”与“PC-串口-ESP32-C3-抓夹”两条独立物理路径。由于两条链路的传输速率、协议机制不同，在高频并发的多模态控制流下极易发生不同步导致的系统假死，甚至引发串口写入超时（Write Timeout）故障。建立一套具备动态容错机制的跨总线协同调度流，是维持系统长时稳定运行的工程难点。
+作品创新点
+创新点一：基于“大脑-神经-骨骼”思想的具身智能集成架构
+本作品打破了传统机械臂依赖单一控制器、仅作为“离线编程执行工具”的局限。系统以云端大模型为决策“大脑”；以 Python 中间件为交互与跨总线分发的“神经”；以“上位机 CAN 总线网络 + ESP32-C3 边缘末端节点”为协同执行的“骨骼”。这种全解耦架构极大地提升了异构硬件系统的集成效率与扩展性，赋予了单一机械臂以自主感知与类人的作业能力。[2]
+创新点二：融合双目视觉感知与大模型推理的任务自规划逻辑
+系统将双目相机的三维空间感知与大模型的思维链（CoT）推理相结合。机器人不再依赖预设轨迹，而是能够基于多模态输入，动态生成适应非结构化家庭环境的作业序列。当用户下达模糊交互指令时，系统能根据视觉反馈同步计算出机械臂的 CAN 运动轨迹与末端抓夹的闭合时机，实现低门槛自然语言交互。
+创新点三：面向异构双总线协同控制的高可靠通信机制
+针对机械臂 CAN 总线与末端串口链路并行运行时易出现通信阻塞和超时问题，本作品提出面向异构双总线协同控制的高可靠通信机制。系统采用“CAN 控制机械臂、UART 控制抓夹”的分布式架构，在上位机引入线程互斥锁，在 ESP32-C3 端设计基于硬件中断和环形缓冲区的异步接收机制。实验表明，该方案有效消除了 Write Timeout 故障，显著提升了系统通信稳定性。
+方案论证与设计
+系统总体方案设计
+“六维灵控智臂”系统采用分布式异构控制拓扑，整体逻辑结构可划分为三个核心层级：
+感知层：由外部双目相机组成，负责实时采集环境图像，进行目标物体定位。
+决策与调度层：运行于边缘计算网关。利用 LLM 进行模糊语义解析并生成 JSON 格式动作原语；同时运行视觉识别算法锁定目标物，获取其空间三维坐标 (x, y, z)。
+执行层：包含两个独立单元。机械臂各关节驱动器直接挂载在 CAN 总线上，响应上位机的运动轨迹；微控制器 ESP32-C3 作为独立的末端节点，专门负责接收串口指令，驱动串行总线抓夹完成精准的开合动作。
+硬件方案论证
+机械臂总线驱动方案（CAN总线）：机械臂控制采用工业级CAN总线拓扑。相比于传统的模拟量或多路 PWM 驱动，CAN 总线具备极强的抗干扰能力、1Mbps 高传输速率以及硬件级错误校验机制，能够保障上位机在非结构化场景下对机械臂六个自由度进行高频、同步、高精度的动力学控制。
+末端控制器选型（ESP32-C3）：系统选用国产高性能芯片 ESP32-C3 专门负责末端抓夹的控制。将抓夹控制与机械臂主控制流分离，利用 C3 内置的 USB CDC 和独立外设接口构建专用的边缘执行节点，能有效分担主总线的通信压力，且极易在末端扩展触觉、接近觉等康养辅助传感器。
+末端执行器（智能抓夹）：选用支持位置、电流和温度反馈的串行总线抓夹，由 ESP32-C3 进行直连驱动。通过实时读取总线抓夹回传的电流负载数据，可在抓取药瓶、水杯等物资时提供柔性力控保护，最大程度规避了因刚性碰撞伤及用户或损坏物资的风险。
+软件方案论证
+为了实现康养辅助场景下的多模态交互、高精度感知与异构硬件系统的协同执行，本作品设计了一套基于分布式思想的具身智能软件控制系统。软件架构采用“高层决策、中层解析、分布式底层执行”的三层解耦设计，各核心模块方案论证如下：
+具身智能核心架构与多语言开发环境选型
+系统的上位机核心调度与算法集成采用Python作为主开发语言。
+论证理由：以原生集成大模型 API、跨平台通信组件与 OpenCV 库。系统利用 Python 的异步并发机制构建中间件，确保在流式接收云端大模型任务规划结果的同时，上位机仍能以高频心跳包维持硬件连接，避免控制流阻塞。
+末端开发环境：专门负责控制抓夹的ESP32-C3节点则采用C++进行底层固件开发，以保证边缘端对串口数据解析与舵机状态轮询的较好的实时性与硬件级稳定性。
+异构跨总线协同控制策略
+针对系统“上位机CAN总线驱动机械臂关节+串口驱动ESP32-C3控制抓夹”的异构分布式拓扑，软件控制流未采用传统的串行阻塞式控制，而是设计了多通道并行状态机响应机制。
+论证理由：上位机通过 python-can 模块直接封装 CAN 标准数据帧，以微秒级时延向机械臂发送空间运动指令；同时通过独立线程管理串口通信流，下发夹爪控制等离散动作原语。针对高频读写造成的串口写入超时故障，软件层设计了基于环形缓冲区与指令重发机制的鲁棒控制协议。
+大语言模型（LLM）与思维链任务规划方案
+系统采用云端先进大语言模型（如通义千问、DeepSeek系列）作为高级决策大脑[3]，通过提示词工程和思维链技术实现模糊语义的准确解析。
+论证理由：软件决策层通过系统提示词，强制 LLM 将老人日常口语化表达自动映射为系统底层预设的功能函数 JSON 序列[4]，彻底摒弃了传统机械臂死板的示教模式。
+双目视觉感知与手眼标定软件算法
+系统集成外部双目相机，软件层调用工业级相机SDK结合计算机视觉算法。
+论证理由：视觉模块利用深度学习目标检测模型锁定物资的二维像素坐标，并通过双目视差计算获取高精度的空间三维深度点云 (x,y,z)。软件标定层面，系统采用改进的 Eye-to-Hand 手眼标定算法[5]，在上位机中建立起相机与机械臂基座的空间映射矩阵，通过逆运动学（IK）数值迭代法实时解算为各关节的旋转角度流，确保抓取精度达到毫米级。
+图2-1  系统多模态控制流与数据流向图
+注：作者自绘。
+如图2-1所示，系统采用“感知—决策—执行”三级架构，视觉感知结果与大模型推理结果共同驱动运动规划模块，实现从自然语言输入到机械臂自主抓取执行的闭环控制。
+原理分析与硬件电路图
+六自由度机械臂
+运动学建模与D-H 参数
+本作品采用改进型 D-H 参数法（Denavit-Hartenberg）建立六自由度协作机械臂的空间运动学模型。通过在机械臂各关节连杆上建立固连坐标系，相邻连杆之间的空间齐次变换矩阵的通用表达式如公式 (3-1) 所示：
+式中，为关节角，为关节距离，为连杆长度 为连杆转角。通过对机械臂物理本体的精密测量，建立的连杆拓扑 D-H 空间参数如表 3-1 示：
+表3-1 连杆拓扑 D-H 空间参数
+注：表中数据由作者实测所得
+逆运动学求解
+为实现目标空间坐标到机械臂关节角度的映射，系统采用基于雅可比矩阵伪逆的数值迭代逆运动学求解方法。通过实时计算末端位姿误差并迭代修正关节变量，实现机械臂末端向目标位置收敛。其关节修正量可表示为：
+其中Δx为末端位姿误差，J+为雅可比伪逆矩阵，Δq为关节修正量。系统设定末端位姿误差阈值 ε，当 ‖Δx‖<ε 时停止迭代，否则持续更新关节变量直至收敛。
+关节角度到电机端编码器的数学转换
+上位机运动学逆解（IK）输出的各轴目标角度为标准的理想关节空间角度。然而，在分布式硬件系统中，关节电机端存在减速比阻尼、安装方向差异以及物理零点偏移。系统软件层建立了关节角度到电机端编码器度数的物理补偿数学变换模型，如公式 (3-2) 所示：
+公式中， 为理想关节角， 为第 i个关节的硬件安装正反方向系数，为减速比。 为系统通过持久化配置组件加载的用户自定义校准物理零点。该映射机制保证了上层笛卡尔空间轨迹控制能够高保真地映射为总线电机的编码器动作。
+分布式电气拓扑与电源隔离电路
+系统的硬件拓扑采用基于跨总线协同的分布式集成架构，整体电气拓扑结构如图 3-1 所示：
+图3-1 整体电气拓扑结构
+注：作者自绘。
+由于系统工作在康养服务环境中，人机共存的电气安全及弱电信号的抗干扰能力至关重要。作品的电源管理模块采用了强弱电完全物理隔离的设计方案：主控网关与双目相机通过标准隔离稳压模块供电；六轴动力 CAN 电机采用大功率 12V 独立直流开关电源供电。在物理层上，系统对所有异构总线通信链路（CAN 与串口总线）进行了共地（GND）单点收敛处理，有效抑制了总线电机高频启停时的反向电动势涌浪与谐波干扰，从电气硬件源头上消除了串口并发读写时通信数据帧破碎的物理隐患。
+软件设计与流程
+软件系统总体架构与模块划分
+“六维灵控智臂”系统软件采用多任务并行与分布式协同设计，自上而下划分为四个核心模块：
+核心决策模块（云端大模型）：利用大语言模型（LLM）构建开放域语义理解引擎，通过思维链（CoT）将非结构化康养指令转化为结构化的 JSON 任务动作原语流。
+中间件调度模块（上位机核心）：基于 Python 开发，包含多线程调度引擎、视觉识别子系统（VisionManager）与运动学解算器，解析任务流并分发至异构硬件链路。
+总线驱动模块（异构通信网络）：包含 python-can 驱动与异步串行通信（pySerial）模块，分别构建面向机械臂的 CAN 总线通道与面向末端抓夹的串口控制通道。
+边缘执行模块（ESP32-C3固件）：运行于抓夹节点的 C++ 嵌入式程序，负责高频监听串口、解析抓取指令、驱动舵机并实时回传末端状态数据。
+上位机多通道并行协同调度流程
+为了确保机械臂轨迹规划（CAN 链路）与抓夹闭合时机（串口链路）精确对齐，同时防止上位机在高频数据下假死，系统设计了基于 PyQt5 的多线程异步并发架构。
+系统设计了后台状态轮询线程 StatusWorker，利用 QMutex 互斥锁保障线程安全，以 0.5s 的固定间隔独立运行。后台线程高频调用 get_all_status() 接口，获取各关节电机的使能状态、电机轴角度、母线电压和电流，并通过 PyQt 信号机制（status_ready.emit）安全传回主线程进行 UI 刷新。
+详细业务流程描述：
+语义唤醒与解析：语音阵列捕获指令，转换为文本后异步提交至云端大模型。
+任务原语生成：大模型根据提示词逻辑，将指令转换为结构化动作序列。例如指令“帮我拿药瓶”，将被解析为：
+JSON
+[
+{"function":"vro","args":{"target":"medicine_bottle"}},
+{"function":"caj","args":{"position":[x,y,z]}},
+{"function":"ccg","args":{"state":"close","force":"gentle"}}
+]
+分布式并行分发：中间件激活双通道控制流。主线程调度 CAN 驱动将关节角度注入总线；末端抵达预定目标点后，控制接口通过串口向末端 ESP32-C3 发送抓取角度原语。
+主线程中注册了全局空格键快捷制动机制，在任意时刻触发即可一键调用 stop_all() 强切硬件使能，保障人机共存环境下的绝对安全。
+异构分布式通信协议设计
+由于系统存在两条完全独立的物理通信链路，软件层必须设计严格的协议帧格式，以防止高频并发下的数据冲突。
+机械臂CAN总线通信协议帧
+上位机对机械臂关节控制采用高效的总线广播机制，波特率配置为 500kbps。针对系统采用的 ZDT Y42 闭环步进电机，上位机软件封装了 sync_move_positions 函数，遍历将各轴关节角度转换为电机端编码器度数，调用驱动库向各关节控制器依次发送带有 multi_sync=True 标志位的数据帧并暂存在硬件 FIFO 中。最后，利用广播控制器（ID 为 0）发送全局同步动作令牌，触发所有关节同步响应，从物理层消除了多轴动作错位问题。
+表4-1  位置控制数据帧格式
+注：作者据真实数据整理得
+抓夹控制串口（UART）协议帧
+针对控制抓夹的 ESP32-C3 边缘节点，系统采用轻量化文本流协议，波特率配置为 9600bps。协议载荷为 0 至 90 的 ASCII 目标角度字符串，以换行限定符 \n 作为终止符触发 ESP32 串行硬件中断。为了防止多线程状态轮询与控制流并发访问串口导致数据帧交叉污染，系统在 ClawController 底层引入了线程互斥锁，在向串口写入角度数据前必须通过 with self._lock: 强制独占串口对象，从软件层面保证了串口链路的线程安全。
+末端节点（ESP32-C3）固件逻辑设计
+边缘执行端的 ESP32-C3 微控制器采用基于状态机的轮询控制架构，设计了两项核心安全机制：
+环形缓冲区与防超时指令解析：针对高频并发读写易引发的串口写入超时（Write Timeout）故障，固件改用硬件级串口接收中断配合自研环形缓冲区（Ring Buffer）的异步方案。固件在中断中将字符推入队列，主循环轮询到终止符“\n”时才触发解析状态机进行反转映射，有效缓解了由于嵌入式端处理不及时造成的上位机写入超时死锁。
+电流闭环与自适应力控保护：固件层以 50Hz 的频率实时轮询抓夹舵机的内部电流寄存器。在闭合抓取时，一旦监测到反馈电流超过设定的安全阈值[5、8]，固件立即切断驱动力矩并触发保护性停转，实现了柔性自适应力控，有效避免了刚性碰撞对易碎康养物资的损坏。
+系统测试与分析
+测试环境与实验平台搭建
+为了全面验证“六维灵控智臂”面向康养辅助场景的实际工作性能，团队搭建了软硬件一体化的物理实验平台。
+硬件环境：包含搭载 CAN 总线接口的六自由度机械臂本体、独立安装于机械臂前上方的外部双目相机、搭载国产 ESP32-C3 微控制器的串行总线智能抓夹，以及分布式主节点的计算网关（Intel Core i7, 16GB RAM）。
+软件环境：计算网关配置 Python 3.10 环境及大语言模型、OpenCV 等算法组件；底层嵌入式节点采用经过环形缓冲区优化后的固件。
+测试对象：选择药盒、药瓶、水杯及纸巾盒等非结构化日常康养物资，在标准养老居室光照环境下开展测试。
+开放域自然语言交互与语义解析测试
+本实验验证大模型决策层对老年人非标准、模糊日常口语指令的意图提取与动作原语自规划能力。4 类常见意图（共 100 次测试输入）的成功率统计如表 5-1 所示：
+表5-1  自然语言交互与语义解析测试
+注：表中数据由作者实测所得
+数据分析：实验数据表明，系统平均意图识别成功率达到 97.0%，展现出优异的鲁棒性。部分解析失败主要由于多目标并存时提示词边界划分不够严密，可通过后续优化 Prompt 模板进一步改善。
+分布式链路协同响应时延分析
+本实验对系统在连续 50 次完整抓取任务中的处理耗时进行精确定时采样，各模块的平均时延分布如图 5-1 所示。
+图5-1 分布式系统各模块响应时间
+图片来源：作者自绘。
+系统端到端总响应时延平均约为 3450ms。时延的构成呈现极度的“云端重、本地轻”特征：其中，前端语音识别（STT）与网络传输耗时约 800ms，云端大模型的流式语义推理与 JSON 原语生成占用了主要耗时（约 2500ms），构成了主要时延瓶颈；而上位机本地视觉目标检测（80ms）、空间运动学逆解计算（30ms）以及分布式链路指令下发与同步（40ms）均表现出极高的实时响应性。然而，由于康养助老作业属于非高动态场景，系统放弃了极速响应以换取对复杂模糊意图的 100% 准确解析。3 至 4 秒的系统反应时间高度拟合了人类真实对话的“思考-响应”节律，在保障物理安全的底线之上，完全符合失能老人的心理预期。
+双目视觉感知与手眼标定抓取精度测试
+本实验验证外部双目相机经过改进的 Eye-to-Hand 手眼标定算法后[9]，跨空间坐标系矩阵转换的绝对精度。在连续 75 次的独立抓取实验中，绝对空间定位误差与抓取结果统计如表 5-2 所示。
+表5-2  双目视觉感知与手眼标定抓取精度测试
+注：表中数据由作者实测所得
+数据分析：测试结果表明，虽然定位误差随距离增加略有放大，但通过改进手眼标定算法的非线性误差补偿，总体平均三维空间定位误差被严格控制在 3mm 以内。配合抓夹的柔性开合行程与视觉抓取网络模型的优化辅助[7]，系统达成了 90.67% 的综合抓取成功率，验证了感知到执行的高精度闭环。
+误差测量采用机械臂末端实际到达位置与标定目标点之间的欧氏距离进行计算，每组数据重复测量多次后取平均值，以减小随机误差影响。
+底层串口通信鲁棒性与防超时专项测试
+为定量验证在 ESP32-C3 底层引入“硬件串口中断+环形缓冲区”机制及上位机线程互斥锁后对 Write Timeout 故障的消除效果，团队开展了高频并发读写压力测试。上位机在 10 分钟内向末端节点密集发送 10,000 条指令，对比结果如表 5-3 所示。
+表5-3  底层串口通信鲁棒性与防超时专项测试
+注：表中数据由作者实测所得
+数据分析：传统阻塞式通信在应对高频控制流并发时，极易因嵌入式端处理不及时导致串口写缓存溢出，引发写入超时并导致末端状态锁死。而本作品在软件上重构多线程互斥锁与底层异步环形缓冲区后，彻底消除了写入超时现象，底层通信错误率降为 0%，极大地保障了机器人的长时运行安全性。
+典型失败案例分析
+在抓取测试过程中，系统出现的少量失败案例主要与视觉感知模块的环境适应性有关。实验发现，当环境光照发生明显变化时，目标物体边缘特征容易受到阴影干扰，导致目标检测框出现偏移；同时，受双目相机分辨率限制，在较远距离下目标物体的深度信息精度有所下降，进而影响空间坐标计算结果。此外，在局部光照不均匀场景中，双目匹配误差会进一步增大，导致机械臂末端定位精度下降，从而影响最终抓取成功率。
+总体来看，系统在正常室内光照环境下能够保持较高的识别与抓取成功率，但在复杂光照条件下仍存在一定优化空间。未来将通过增加图像预处理算法、引入光照补偿机制以及采用更高分辨率视觉传感器等方式进一步提升系统鲁棒性。
+图5-2 正常情况下目标识别（左）与复杂光照条件下的目标识别偏移（右）
+注：双目相机实际拍摄所得。
+总结
+本作品面向我国人口老龄化加剧带来的智慧康养柔性助老设备迫切需求，成功研发了一套“六维灵控智臂——面向康养辅助的多模态具身智能机器人手眼协同控制系统”。
+系统打破了传统机械臂依赖预设脚本和单一微处理器控制的物理瓶颈，构建了基于“大脑-神经-骨骼”思想的分布式异步协同控制拓扑。上层决策引入大语言模型（LLM）的思维链（CoT）任务自规划能力，实现了对老人模糊口语化意图的“零编程”柔性感知与解析；中层采用 PyQt5 并行多线程中间件，打通了外部双目相机的高精度 Eye-to-Hand 手眼标定三维映射；底层则巧妙实现了“上位机直控 CAN 总线驱动六轴 ZDT Y42 闭环步进电机 + 国产核心芯片 ESP32-C3 边缘串口控制末端智能抓夹”的微控制方案。
+实验测试结果表明，该系统在非结构化康养场景[10]下的模糊意图解析准确率达 97.0%，毫米级综合空间抓取成功率达 90.67%，且通过自研的环形缓冲区与线程互斥锁彻底消除了多模态并发下的串口写入超时死锁故障，具备极高的运行鲁棒性与本质安全防碰撞特征。本作品以低成本、高集成的软硬件优化方案，为高性能普惠助老协作机器人的工程化落地与技术创新探索了一条可行的实践路径。
+未来，团队将进一步在末端节点上扩展更丰富的阵列式触觉与接近觉阵列传感器，以进一步深化机器人的具身主动安全交互能力。
+参考文献
+Kyrarini M, Lygerakis F, Rajavenkatanarayanan A, et al. A survey of robots in healthcare [J]. Technologies, 2021, 9(1): 8.
+Driess D, Xia F, Sajjadi M S M, et al. PaLM-E: An embodied multimodal language model [C] //Proceedings of the 40th International Conference on Machine Learning (ICML). JMLR.org, 2023: 8469-8488.
+Brohan A, Brown N, Carbajal J, et al. RT-2: Vision-language-action models transfer web knowledge to robotic control [C] //Proceedings of the 7th Conference on Robot Learning (CoRL). PMLR, 2023: 5326-5370.
+Ahn M, Brohan A, Brown D, et al. Do as I can, not as I say: Grounding language in robotic affordances [C] //Proceedings of the 6th Conference on Robot Learning (CoRL). PMLR, 2022: 2871-2918.
+Wu L, Ren J, Zheng L, et al. A novel hand-eye calibration method of picking robot based on TOF camera [J]. Frontiers in Plant Science, 2022, 13: 1099033.
+Kleeberger K, Bormann R, Huber W. A survey on learning-based robotic grasping [J]. Current Robotics Reports, 2020, 1(4): 239-249.
+Fang H S, Wang C, Gou M, et al. GraspNet-1Billion: A large-scale benchmark for general object grasping [C] //Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR). 2020: 11444-11453.
+Mahler J, Matl M, Satish V, et al. Learning ambidextrous robot grasping policies [J]. Science Robotics, 2019, 4(26): eaau4984.
+Tsai R Y, Lenz R K. A new technique for fully autonomous and efficient 3D robotics hand/eye calibration [J]. IEEE Transactions on robotics and automation, 1989, 5(3): 345-358.
+Papadopoulos I, Koulouglioti C, Ali S, et al. Enablers and barriers to the implementation of socially assistive humanoid robots in health and social care: a systematic review [J]. BMJ Open, 2020, 10(1): e033096.

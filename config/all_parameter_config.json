@@ -10,7 +10,7 @@
       "block_size": 5,
       "uniqueness": 10
     },
-    "depth_mode": "平面交点",
+    "depth_mode": "固定深度",
     "vision_detection": {
       "detection_type": "color",
       "hsv_lower": [
@@ -98,23 +98,8 @@
       "claw_angles": [
         0.0,
         65.0
-      ],
-      "grasp_depth": 265.0
-    },
-    "auto_pose_convention_fix": true,
-    "grasp_plane_z": 20.0,
-    "grasp_pixel_offset": [
-      0,
-      0
-    ],
-    "grasp_world_offset": [
-      -70,
-      -20
-    ],
-    "auto_clamp_range": true,
-    "grasp_r_min": 215.0,
-    "grasp_r_max": 395.0,
-    "grasp_clamp_max": 30.0
+      ]
+    }
   },
   "embodied_intelligence": {
     "grasp_params": {

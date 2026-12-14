@@ -154,18 +154,15 @@ class GraspWorker(QThread):
     finished = pyqtSignal(bool)
     error = pyqtSignal(str)
 
-    def __init__(self, vision_sdk, u, v, speed=500, claw=None, open_angle=90.0):
+    def __init__(self, vision_sdk, u, v, speed=500):
         super().__init__()
         self._sdk = vision_sdk
         self._u = u
         self._v = v
         self._speed = speed
-        self._claw = claw
-        self._open_angle = open_angle
 
     def run(self):
         try:
-            import time
             from Horizon_Core import gateway as horizon_gateway
             embodied_internal = horizon_gateway.get_embodied_internal_module()
             embodied_internal._set_motion_params(
@@ -173,10 +170,6 @@ class GraspWorker(QThread):
                 acceleration=self._speed,
                 deceleration=self._speed,
             )
-            # 抓取前先把夹爪复位到张开，避免沿用上一次的闭合状态导致抓空/顶撞
-            if self._claw is not None and getattr(self._claw, "is_connected", False):
-                self._claw.set_angle(self._open_angle)
-                time.sleep(0.8)
             ok = self._sdk.grasp_at_pixel(self._u, self._v)
             self.finished.emit(bool(ok))
         except Exception as e:
@@ -192,23 +185,10 @@ class VisionManager:
         self._initialized = False
         self._camera_id = 0
         self._grasp_params: Dict[str, Any] = {}
-        # 夹爪控制器（可选）。设置后，每次发起抓取前会自动把夹爪张开。
-        self.claw = None
-
-    def set_claw(self, claw):
-        """注入夹爪控制器，用于抓取前自动复位到张开状态"""
-        self.claw = claw
 
     @property
     def is_initialized(self) -> bool:
         return self._initialized
-
-    @property
-    def last_error(self) -> Optional[str]:
-        """最近一次抓取失败的原因（来自 VisualGraspSDK.last_error），供界面展示"""
-        if self._vision_sdk is None:
-            return None
-        return getattr(self._vision_sdk, "last_error", None)
 
     def init_sdk(self, camera_id: int = 0) -> bool:
         """初始化视觉抓取 SDK，绑定电机。电机未连接时也可初始化（仅坐标计算）。"""
@@ -259,23 +239,17 @@ class VisionManager:
 
             ea = gp.get("euler_angles", [0, 0, 180])
             tcp = gp.get("tcp_offset", [-15, 25, 85])
-            depth = gp.get(
-                "grasp_depth",
-                cfg.get("vision_grasp", {}).get("camera", {}).get("fixed_depth_value", 300.0),
-            )
 
             self._grasp_params = {
                 "yaw": ea[0], "pitch": ea[1], "roll": ea[2],
                 "tcp_offset_x": tcp[0], "tcp_offset_y": tcp[1], "tcp_offset_z": tcp[2],
-                "grasp_depth": float(depth),
                 "motion_speed": gp.get("motion_speed", 500),
                 "motion_acceleration": gp.get("motion_acceleration", 300),
             }
 
             if self._vision_sdk:
                 self._vision_sdk.set_grasp_params(**self._grasp_params)
-            logger.info(f"抓取参数已加载: euler={ea}, tcp={tcp}, depth={depth}, "
-                        f"speed={self._grasp_params['motion_speed']}")
+            logger.info(f"抓取参数已加载: euler={ea}, tcp={tcp}, speed={self._grasp_params['motion_speed']}")
 
         except Exception as e:
             logger.warning(f"加载抓取参数失败: {e}")
@@ -321,16 +295,8 @@ class VisionManager:
                 return None
 
             calib = None
-            # 优先使用编译模块自带的 getter（旧代码探测的 _load_calibration_params 实际不存在）
-            for attr in ("_get_calibration_params", "_load_calibration_params"):
-                fn = getattr(embodied_internal, attr, None)
-                if callable(fn):
-                    try:
-                        calib = fn()
-                    except Exception:
-                        calib = None
-                    if calib:
-                        break
+            if hasattr(embodied_internal, "_load_calibration_params"):
+                calib = embodied_internal._load_calibration_params()
             if not calib:
                 calib = self._load_calibration_fallback()
             if not calib:
@@ -350,16 +316,10 @@ class VisionManager:
                 logger.error("像素坐标转换失败")
                 return None
 
-            # 打印换算原始值：以前直接钳制，把 -795mm 这类异常值掩盖了
-            print(f" [PixelInfo] 原始换算 world={world}, pose={current_pose}")
-
             x_w, y_w, z_w = world
             min_z = float(grasp.get("min_z", 30.0))
             max_z = float(grasp.get("max_z", 600.0))
-            z_clamped = max(min_z, min(max_z, float(z_w)))
-            if abs(z_clamped - float(z_w)) > 1e-6:
-                print(f" [PixelInfo] ⚠️ z={z_w:.1f}mm 超出 [{min_z},{max_z}]，已钳制为 {z_clamped:.1f}mm（换算本身可疑）")
-            z_w = z_clamped
+            z_w = max(min_z, min(max_z, float(z_w)))
 
             yaw = grasp.get("yaw", self._grasp_params.get("yaw", 0.0))
             pitch = grasp.get("pitch", self._grasp_params.get("pitch", 0.0))
@@ -381,7 +341,7 @@ class VisionManager:
         """异步执行像素抓取，返回 GraspWorker（由调用方启动和连接信号）"""
         if not self._check_ready("像素抓取"):
             return None
-        worker = GraspWorker(self._vision_sdk, u, v, speed=speed, claw=self.claw)
+        worker = GraspWorker(self._vision_sdk, u, v, speed=speed)
         return worker
 
     def _check_ready(self, action: str) -> bool:
